@@ -1,0 +1,492 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global Lenora company contact details, office map coordinates, social links, and homepage KPI stats.",
+      "type": "object",
+      "properties": {
+        "company_name": { "type": "string", "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsapp": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{0,20}$" },
+        "email": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "maxLength": 250 },
+        "address_short": { "type": "string", "maxLength": 120 },
+        "hours": { "type": "string", "maxLength": 150 },
+        "office_lat": { "type": "number" },
+        "office_lng": { "type": "number" },
+        "linkedin_url": { "type": "string", "maxLength": 500 },
+        "twitter_url": { "type": "string", "maxLength": 500 },
+        "facebook_url": { "type": "string", "maxLength": 500 },
+        "instagram_url": { "type": "string", "maxLength": 500 },
+        "stats": { "type": "array", "description": "Up to 4 KPI stat objects {value, suffix, label}." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["company_name", "tagline", "updatedAt"]
+    },
+    "HomeSection": {
+      "title": "HomeSection",
+      "description": "Configurable homepage showcase section preserving the fixed 1-6 top-to-bottom order.",
+      "type": "object",
+      "properties": {
+        "section_key": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9\\-]+$" },
+        "eyebrow": { "type": "string", "maxLength": 60 },
+        "title": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 600 },
+        "icon": { "type": "string", "maxLength": 40 },
+        "link": { "type": "string", "maxLength": 200 },
+        "link_label": { "type": "string", "maxLength": 80 },
+        "images": { "type": "array", "description": "Bounded gallery image list {url, title} (max 20)." },
+        "sort_order": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["section_key", "eyebrow", "title", "subtitle", "link", "link_label", "images", "sort_order", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Shared taxonomy for projects, gallery items, blog posts, and services.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "slug": { "type": "string", "maxLength": 100, "pattern": "^[a-z0-9\\-]+$" },
+        "type": { "type": "string", "enum": ["project", "gallery", "blog", "service"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "type", "createdAt", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Leadership and staff profile displayed on the About page.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 2000 },
+        "photo_url": { "type": "string", "maxLength": 500 },
+        "linkedin_url": { "type": "string", "maxLength": 500 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "sort_order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "published", "sort_order", "createdAt", "updatedAt"]
+    },
+    "Service": {
+      "title": "Service",
+      "description": "Construction, civil engineering, cabro paving, or real estate service offering.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 150 },
+        "slug": { "type": "string", "maxLength": 160, "pattern": "^[a-z0-9\\-]+$" },
+        "icon": { "type": "string", "maxLength": 40 },
+        "short_description": { "type": "string", "maxLength": 400 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "features": { "type": "array" },
+        "benefits": { "type": "array" },
+        "image_url": { "type": "string", "maxLength": 500 },
+        "gallery_urls": { "type": "array" },
+        "sort_order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "slug", "short_description", "published", "sort_order", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Construction or civil engineering portfolio project.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "slug": { "type": "string", "maxLength": 180, "pattern": "^[a-z0-9\\-]+$" },
+        "category_id": { "type": "string", "maxLength": 128 },
+        "category_name": { "type": "string", "maxLength": 80 },
+        "category_slug": { "type": "string", "maxLength": 100 },
+        "client": { "type": "string", "maxLength": 140 },
+        "location": { "type": "string", "maxLength": 160 },
+        "budget": { "type": "string", "maxLength": 80 },
+        "start_date": { "type": "string", "maxLength": 30 },
+        "completion_date": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["completed", "ongoing", "upcoming"] },
+        "progress": { "type": "integer" },
+        "description": { "type": "string", "maxLength": 6000 },
+        "technologies": { "type": "array" },
+        "cover_image": { "type": "string", "maxLength": 500 },
+        "featured": { "type": "boolean" },
+        "sort_order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "slug", "status", "progress", "featured", "published", "sort_order", "createdAt", "updatedAt"]
+    },
+    "ProjectImage": {
+      "title": "ProjectImage",
+      "description": "Gallery or before/after comparison image belonging to a project.",
+      "type": "object",
+      "properties": {
+        "project_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "url": { "type": "string", "maxLength": 500 },
+        "caption": { "type": "string", "maxLength": 200 },
+        "is_before": { "type": "boolean" },
+        "is_after": { "type": "boolean" },
+        "sort_order": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["project_id", "url", "is_before", "is_after", "sort_order", "createdAt"]
+    },
+    "ProjectMilestone": {
+      "title": "ProjectMilestone",
+      "description": "Progress timeline milestone belonging to a project.",
+      "type": "object",
+      "properties": {
+        "project_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "target_date": { "type": "string", "maxLength": 30 },
+        "completed": { "type": "boolean" },
+        "completed_date": { "type": "string", "maxLength": 30 },
+        "sort_order": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["project_id", "title", "completed", "sort_order", "createdAt"]
+    },
+    "Agent": {
+      "title": "Agent",
+      "description": "Real estate sales agent associated with property listings.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 140, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "photo_url": { "type": "string", "maxLength": 500 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 150 },
+        "whatsapp": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{0,20}$" },
+        "bio": { "type": "string", "maxLength": 1500 },
+        "sort_order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "published", "sort_order", "createdAt", "updatedAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "Home or real estate listing for sale.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "slug": { "type": "string", "maxLength": 180, "pattern": "^[a-z0-9\\-]+$" },
+        "type": { "type": "string", "enum": ["house", "apartment", "villa", "townhouse", "plot"] },
+        "status": { "type": "string", "enum": ["for-sale", "sold", "under-offer"] },
+        "price": { "type": "number" },
+        "location": { "type": "string", "maxLength": 160 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "bedrooms": { "type": "integer" },
+        "bathrooms": { "type": "integer" },
+        "area_sqm": { "type": "number" },
+        "garages": { "type": "integer" },
+        "plot_size": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 6000 },
+        "features": { "type": "array" },
+        "cover_image": { "type": "string", "maxLength": 500 },
+        "agent_id": { "type": "string", "maxLength": 128 },
+        "featured": { "type": "boolean" },
+        "sort_order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "slug", "type", "status", "featured", "published", "sort_order", "createdAt", "updatedAt"]
+    },
+    "PropertyImage": {
+      "title": "PropertyImage",
+      "description": "Gallery image belonging to a real estate listing.",
+      "type": "object",
+      "properties": {
+        "property_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "url": { "type": "string", "maxLength": 500 },
+        "caption": { "type": "string", "maxLength": 200 },
+        "sort_order": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["property_id", "url", "sort_order", "createdAt"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Photo entry displayed in the Gallery page.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 150 },
+        "image_url": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "maxLength": 80 },
+        "category_id": { "type": "string", "maxLength": 128 },
+        "sort_order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["image_url", "category", "published", "sort_order", "createdAt", "updatedAt"]
+    },
+    "Testimonial": {
+      "title": "Testimonial",
+      "description": "Client review with rating.",
+      "type": "object",
+      "properties": {
+        "client_name": { "type": "string", "maxLength": 120 },
+        "company": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 120 },
+        "photo_url": { "type": "string", "maxLength": 500 },
+        "rating": { "type": "integer" },
+        "testimonial": { "type": "string", "maxLength": 2000 },
+        "sort_order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["client_name", "rating", "testimonial", "published", "sort_order", "createdAt", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "Editorial article or company news post.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 180 },
+        "slug": { "type": "string", "maxLength": 200, "pattern": "^[a-z0-9\\-]+$" },
+        "excerpt": { "type": "string", "maxLength": 500 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "cover_image": { "type": "string", "maxLength": 500 },
+        "author": { "type": "string", "maxLength": 120 },
+        "category_id": { "type": "string", "maxLength": 128 },
+        "category_name": { "type": "string", "maxLength": 80 },
+        "tags": { "type": "array" },
+        "published": { "type": "boolean" },
+        "published_at": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "slug", "published", "createdAt", "updatedAt"]
+    },
+    "Career": {
+      "title": "Career",
+      "description": "Open job listing displayed on the Careers page.",
+      "type": "object",
+      "properties": {
+        "position": { "type": "string", "maxLength": 150 },
+        "slug": { "type": "string", "maxLength": 170, "pattern": "^[a-z0-9\\-]+$" },
+        "department": { "type": "string", "maxLength": 100 },
+        "location": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["Full-time", "Part-time", "Contract", "Internship"] },
+        "experience": { "type": "string", "maxLength": 100 },
+        "salary": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "requirements": { "type": "array" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["position", "slug", "type", "published", "createdAt", "updatedAt"]
+    },
+    "FaqEntry": {
+      "title": "FaqEntry",
+      "description": "Frequently asked question displayed on Home and Contact pages.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "maxLength": 300 },
+        "answer": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "sort_order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["question", "answer", "published", "sort_order", "createdAt", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Inbound contact inquiry containing PII; admin-only read/update/delete.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "handled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "message", "handled", "createdAt"]
+    },
+    "QuoteRequest": {
+      "title": "QuoteRequest",
+      "description": "Inbound project quote request containing PII; admin-only read/update/delete.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "company": { "type": "string", "maxLength": 150 },
+        "project_type": { "type": "string", "maxLength": 100 },
+        "budget_range": { "type": "string", "maxLength": 80 },
+        "project_location": { "type": "string", "maxLength": 160 },
+        "project_description": { "type": "string", "maxLength": 4000 },
+        "preferred_contact": { "type": "string", "enum": ["email", "phone", "whatsapp"] },
+        "timeline": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["new", "contacted", "quoted", "awarded", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "project_type", "project_description", "preferred_contact", "status", "createdAt"]
+    },
+    "JobApplication": {
+      "title": "JobApplication",
+      "description": "Inbound career application containing PII; admin-only read/update/delete.",
+      "type": "object",
+      "properties": {
+        "career_id": { "type": "string", "maxLength": 128 },
+        "position": { "type": "string", "maxLength": 150 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "cover_letter": { "type": "string", "maxLength": 5000 },
+        "resume_url": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["new", "reviewing", "shortlisted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["position", "name", "email", "status", "createdAt"]
+    },
+    "NewsletterSubscriber": {
+      "title": "NewsletterSubscriber",
+      "description": "Inbound newsletter signup keyed by normalized email ID; admin-only read/delete.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "RBAC allowlist document keyed by sanitized lowercase email ID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 150 },
+        "full_name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "editor", "viewer"] },
+        "active": { "type": "boolean" },
+        "invitedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "full_name", "role", "active", "invitedByUid", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only admin audit log; admin-only read, no updates or deletes.",
+      "type": "object",
+      "properties": {
+        "user_email": { "type": "string", "maxLength": 150 },
+        "user_uid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 60 },
+        "entity_type": { "type": "string", "maxLength": 60 },
+        "entity_title": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_email", "user_uid", "action", "entity_type", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global site configuration document ('main')."
+    },
+    "/home_sections/{sectionId}": {
+      "schema": { "$ref": "#/entities/HomeSection" },
+      "description": "Ordered homepage showcase sections (01 through 06)."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Shared content taxonomy categories."
+    },
+    "/team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Leadership and staff profiles."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/Service" },
+      "description": "Company service offerings."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Portfolio projects."
+    },
+    "/projects/{projectId}/images/{imageId}": {
+      "schema": { "$ref": "#/entities/ProjectImage" },
+      "description": "Images and before/after pairs for a project."
+    },
+    "/projects/{projectId}/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/ProjectMilestone" },
+      "description": "Progress milestones for a project."
+    },
+    "/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/Agent" },
+      "description": "Real estate agents."
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Real estate property listings."
+    },
+    "/properties/{propertyId}/images/{imageId}": {
+      "schema": { "$ref": "#/entities/PropertyImage" },
+      "description": "Gallery images for a property listing."
+    },
+    "/gallery_items/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Public gallery photos."
+    },
+    "/testimonials/{testimonialId}": {
+      "schema": { "$ref": "#/entities/Testimonial" },
+      "description": "Client testimonials."
+    },
+    "/blog_posts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Blog articles and news."
+    },
+    "/careers/{careerId}": {
+      "schema": { "$ref": "#/entities/Career" },
+      "description": "Open career listings."
+    },
+    "/faq_entries/{faqId}": {
+      "schema": { "$ref": "#/entities/FaqEntry" },
+      "description": "FAQ entries."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Inbound contact form submissions (PII)."
+    },
+    "/quote_requests/{quoteId}": {
+      "schema": { "$ref": "#/entities/QuoteRequest" },
+      "description": "Inbound quote request submissions (PII)."
+    },
+    "/job_applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/JobApplication" },
+      "description": "Inbound career applications (PII)."
+    },
+    "/newsletter_subscribers/{subscriberId}": {
+      "schema": { "$ref": "#/entities/NewsletterSubscriber" },
+      "description": "Inbound newsletter email subscribers (PII)."
+    },
+    "/admin_users/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "RBAC role records keyed by sanitized email ID."
+    },
+    "/activity_log/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable admin/editor audit log."
+    }
+  }
+}

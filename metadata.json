@@ -1,0 +1,6 @@
+{
+  "name": "Lenora",
+  "description": "Full-service construction company delivering houses, roads, cabro paving, and civil infrastructure, plus premium homes and properties for sale.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,766 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Primitive Helpers (Phase 3)
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string;
+    }
+
+    function emailToId(email) {
+      return email.lower().replace('@', '_at_').replace('[.]', '_').replace('[+]', '_plus_');
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 150 &&
+        val.matches('^[a-zA-Z0-9._+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidOptionalUrl(data, field) {
+      return !(field in data) || data[field] == '' || (
+        data[field] is string &&
+        data[field].size() <= 500 &&
+        data[field].matches('^https?://.*')
+      );
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field) {
+      return !(field in data) || data[field] == null || (data[field] is number);
+    }
+
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) || data[field] == null || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidStringArray(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || (data[field][0] is string && data[field][0].size() <= 500))
+      );
+    }
+
+    function isValidSlug(val) {
+      return val is string && val.size() >= 1 && val.size() <= 200 && val.matches('^[a-z0-9\\-]+$');
+    }
+
+    // RBAC Helpers (Bootstrapped owner + Firestore admin_users allowlist)
+    function isBootstrappedOwner() {
+      return isVerified() && request.auth.token.email.lower() == 'clintonweisei09@gmail.com';
+    }
+
+    function staffDocPath() {
+      return /databases/$(database)/documents/admin_users/$(emailToId(request.auth.token.email));
+    }
+
+    function hasActiveRole(roles) {
+      return isVerified() &&
+        exists(staffDocPath()) &&
+        get(staffDocPath()).data.active == true &&
+        get(staffDocPath()).data.role in roles;
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() || hasActiveRole(['admin']);
+    }
+
+    function isEditor() {
+      return isBootstrappedOwner() || hasActiveRole(['admin', 'editor']);
+    }
+
+    function isStaff() {
+      return isBootstrappedOwner() || hasActiveRole(['admin', 'editor', 'viewer']);
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ------------------------------------------------------------------
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['company_name', 'tagline', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'company_name', 'tagline', 'phone', 'whatsapp', 'email',
+          'address', 'address_short', 'hours', 'office_lat', 'office_lng',
+          'linkedin_url', 'twitter_url', 'facebook_url', 'instagram_url',
+          'stats',
+          'about_eyebrow', 'about_title', 'about_paragraphs', 'about_mission', 'about_vision',
+          'services_process',
+          'home_cta_title', 'home_cta_subtitle', 'home_cta_image',
+          'home_cta_primary_label', 'home_cta_primary_link',
+          'home_cta_secondary_label', 'home_cta_secondary_link',
+          'updatedAt'
+        ]) &&
+        data.company_name is string && data.company_name.size() >= 1 && data.company_name.size() <= 100 &&
+        data.tagline is string && data.tagline.size() <= 200 &&
+        isValidOptionalString(data, 'phone', 40) &&
+        (!( 'whatsapp' in data ) || (data.whatsapp is string && data.whatsapp.size() <= 20 && data.whatsapp.matches('^[0-9]{0,20}$'))) &&
+        (!( 'email' in data ) || data.email == '' || isValidEmail(data.email)) &&
+        isValidOptionalString(data, 'address', 250) &&
+        isValidOptionalString(data, 'address_short', 120) &&
+        isValidOptionalString(data, 'hours', 150) &&
+        isValidOptionalNumber(data, 'office_lat') &&
+        isValidOptionalNumber(data, 'office_lng') &&
+        isValidOptionalUrl(data, 'linkedin_url') &&
+        isValidOptionalUrl(data, 'twitter_url') &&
+        isValidOptionalUrl(data, 'facebook_url') &&
+        isValidOptionalUrl(data, 'instagram_url') &&
+        (!( 'stats' in data ) || (data.stats is list && data.stats.size() <= 4 && (data.stats.size() == 0 || data.stats[0] is map))) &&
+        isValidOptionalString(data, 'about_eyebrow', 60) &&
+        isValidOptionalString(data, 'about_title', 180) &&
+        (!( 'about_paragraphs' in data ) || (data.about_paragraphs is list && data.about_paragraphs.size() <= 6 && (data.about_paragraphs.size() == 0 || (data.about_paragraphs[0] is string && data.about_paragraphs[0].size() <= 1500)))) &&
+        isValidOptionalString(data, 'about_mission', 1000) &&
+        isValidOptionalString(data, 'about_vision', 1000) &&
+        (!( 'services_process' in data ) || (data.services_process is list && data.services_process.size() <= 6 && (data.services_process.size() == 0 || data.services_process[0] is map))) &&
+        isValidOptionalString(data, 'home_cta_title', 180) &&
+        isValidOptionalString(data, 'home_cta_subtitle', 500) &&
+        isValidOptionalUrl(data, 'home_cta_image') &&
+        isValidOptionalString(data, 'home_cta_primary_label', 60) &&
+        isValidOptionalString(data, 'home_cta_primary_link', 200) &&
+        isValidOptionalString(data, 'home_cta_secondary_label', 60) &&
+        isValidOptionalString(data, 'home_cta_secondary_link', 200) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidHomeSection(data) {
+      return data.keys().hasAll(['section_key', 'eyebrow', 'title', 'subtitle', 'link', 'link_label', 'images', 'sort_order', 'updatedAt']) &&
+        data.keys().hasOnly(['section_key', 'eyebrow', 'title', 'subtitle', 'icon', 'link', 'link_label', 'images', 'sort_order', 'updatedAt']) &&
+        isValidSlug(data.section_key) &&
+        data.eyebrow is string && data.eyebrow.size() <= 60 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.subtitle is string && data.subtitle.size() <= 600 &&
+        isValidOptionalString(data, 'icon', 40) &&
+        data.link is string && data.link.size() <= 200 &&
+        data.link_label is string && data.link_label.size() <= 80 &&
+        data.images is list && data.images.size() <= 20 &&
+        (data.images.size() == 0 || data.images[0] is map) &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 20 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'type', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'slug', 'type', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isValidSlug(data.slug) &&
+        data.type in ['project', 'gallery', 'blog', 'service'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['name', 'role', 'published', 'sort_order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'role', 'bio', 'photo_url', 'linkedin_url', 'email', 'phone', 'sort_order', 'published', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.role is string && data.role.size() >= 1 && data.role.size() <= 120 &&
+        isValidOptionalString(data, 'bio', 2000) &&
+        isValidOptionalUrl(data, 'photo_url') &&
+        isValidOptionalUrl(data, 'linkedin_url') &&
+        (!( 'email' in data ) || data.email == '' || isValidEmail(data.email)) &&
+        isValidOptionalString(data, 'phone', 40) &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['title', 'slug', 'short_description', 'published', 'sort_order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'slug', 'icon', 'short_description', 'description', 'features', 'benefits', 'image_url', 'gallery_urls', 'sort_order', 'published', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+        isValidSlug(data.slug) &&
+        isValidOptionalString(data, 'icon', 40) &&
+        data.short_description is string && data.short_description.size() >= 1 && data.short_description.size() <= 400 &&
+        isValidOptionalString(data, 'description', 5000) &&
+        isValidStringArray(data, 'features', 40) &&
+        isValidStringArray(data, 'benefits', 40) &&
+        isValidOptionalUrl(data, 'image_url') &&
+        isValidStringArray(data, 'gallery_urls', 20) &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['title', 'slug', 'status', 'progress', 'featured', 'published', 'sort_order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'title', 'slug', 'category_id', 'category_name', 'category_slug',
+          'client', 'location', 'budget', 'start_date', 'completion_date',
+          'status', 'progress', 'description', 'technologies', 'cover_image',
+          'featured', 'sort_order', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isValidSlug(data.slug) &&
+        isValidOptionalString(data, 'category_id', 128) &&
+        isValidOptionalString(data, 'category_name', 80) &&
+        isValidOptionalString(data, 'category_slug', 100) &&
+        isValidOptionalString(data, 'client', 140) &&
+        isValidOptionalString(data, 'location', 160) &&
+        isValidOptionalString(data, 'budget', 80) &&
+        isValidOptionalString(data, 'start_date', 30) &&
+        isValidOptionalString(data, 'completion_date', 30) &&
+        data.status in ['completed', 'ongoing', 'upcoming'] &&
+        data.progress is int && data.progress >= 0 && data.progress <= 100 &&
+        isValidOptionalString(data, 'description', 6000) &&
+        isValidStringArray(data, 'technologies', 40) &&
+        isValidOptionalUrl(data, 'cover_image') &&
+        data.featured is bool &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidProjectImage(data, projectId) {
+      return data.keys().hasAll(['project_id', 'url', 'is_before', 'is_after', 'sort_order', 'createdAt']) &&
+        data.keys().hasOnly(['project_id', 'url', 'caption', 'is_before', 'is_after', 'sort_order', 'createdAt']) &&
+        data.project_id == projectId &&
+        data.url is string && data.url.size() >= 8 && data.url.size() <= 500 && data.url.matches('^https?://.*') &&
+        isValidOptionalString(data, 'caption', 200) &&
+        data.is_before is bool &&
+        data.is_after is bool &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidProjectMilestone(data, projectId) {
+      return data.keys().hasAll(['project_id', 'title', 'completed', 'sort_order', 'createdAt']) &&
+        data.keys().hasOnly(['project_id', 'title', 'description', 'target_date', 'completed', 'completed_date', 'sort_order', 'createdAt']) &&
+        data.project_id == projectId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+        isValidOptionalString(data, 'description', 1000) &&
+        isValidOptionalString(data, 'target_date', 30) &&
+        data.completed is bool &&
+        isValidOptionalString(data, 'completed_date', 30) &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAgent(data) {
+      return data.keys().hasAll(['name', 'slug', 'published', 'sort_order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'slug', 'title', 'photo_url', 'phone', 'email', 'whatsapp', 'bio', 'sort_order', 'published', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidSlug(data.slug) &&
+        isValidOptionalString(data, 'title', 120) &&
+        isValidOptionalUrl(data, 'photo_url') &&
+        isValidOptionalString(data, 'phone', 40) &&
+        (!( 'email' in data ) || data.email == '' || isValidEmail(data.email)) &&
+        (!( 'whatsapp' in data ) || (data.whatsapp is string && data.whatsapp.size() <= 20 && data.whatsapp.matches('^[0-9]{0,20}$'))) &&
+        isValidOptionalString(data, 'bio', 1500) &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidProperty(data) {
+      return data.keys().hasAll(['title', 'slug', 'type', 'status', 'featured', 'published', 'sort_order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'title', 'slug', 'type', 'status', 'price', 'location', 'latitude', 'longitude',
+          'bedrooms', 'bathrooms', 'area_sqm', 'garages', 'plot_size',
+          'description', 'features', 'cover_image', 'agent_id',
+          'featured', 'sort_order', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isValidSlug(data.slug) &&
+        data.type in ['house', 'apartment', 'villa', 'townhouse', 'plot'] &&
+        data.status in ['for-sale', 'sold', 'under-offer'] &&
+        isValidOptionalNumber(data, 'price') &&
+        isValidOptionalString(data, 'location', 160) &&
+        isValidOptionalNumber(data, 'latitude') &&
+        isValidOptionalNumber(data, 'longitude') &&
+        isValidOptionalInt(data, 'bedrooms', 0, 50) &&
+        isValidOptionalInt(data, 'bathrooms', 0, 50) &&
+        isValidOptionalNumber(data, 'area_sqm') &&
+        isValidOptionalInt(data, 'garages', 0, 50) &&
+        isValidOptionalString(data, 'plot_size', 80) &&
+        isValidOptionalString(data, 'description', 6000) &&
+        isValidStringArray(data, 'features', 50) &&
+        isValidOptionalUrl(data, 'cover_image') &&
+        isValidOptionalString(data, 'agent_id', 128) &&
+        data.featured is bool &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidPropertyImage(data, propertyId) {
+      return data.keys().hasAll(['property_id', 'url', 'sort_order', 'createdAt']) &&
+        data.keys().hasOnly(['property_id', 'url', 'caption', 'sort_order', 'createdAt']) &&
+        data.property_id == propertyId &&
+        data.url is string && data.url.size() >= 8 && data.url.size() <= 500 && data.url.matches('^https?://.*') &&
+        isValidOptionalString(data, 'caption', 200) &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll(['image_url', 'category', 'published', 'sort_order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'image_url', 'category', 'category_id', 'sort_order', 'published', 'createdAt', 'updatedAt']) &&
+        isValidOptionalString(data, 'title', 150) &&
+        data.image_url is string && data.image_url.size() >= 8 && data.image_url.size() <= 500 && data.image_url.matches('^https?://.*') &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        isValidOptionalString(data, 'category_id', 128) &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidTestimonial(data) {
+      return data.keys().hasAll(['client_name', 'rating', 'testimonial', 'published', 'sort_order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['client_name', 'company', 'role', 'photo_url', 'rating', 'testimonial', 'sort_order', 'published', 'createdAt', 'updatedAt']) &&
+        data.client_name is string && data.client_name.size() >= 1 && data.client_name.size() <= 120 &&
+        isValidOptionalString(data, 'company', 120) &&
+        isValidOptionalString(data, 'role', 120) &&
+        isValidOptionalUrl(data, 'photo_url') &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.testimonial is string && data.testimonial.size() >= 1 && data.testimonial.size() <= 2000 &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll(['title', 'slug', 'published', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'slug', 'excerpt', 'content', 'cover_image', 'author', 'category_id', 'category_name', 'tags', 'published', 'published_at', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        isValidSlug(data.slug) &&
+        isValidOptionalString(data, 'excerpt', 500) &&
+        isValidOptionalString(data, 'content', 20000) &&
+        isValidOptionalUrl(data, 'cover_image') &&
+        isValidOptionalString(data, 'author', 120) &&
+        isValidOptionalString(data, 'category_id', 128) &&
+        isValidOptionalString(data, 'category_name', 80) &&
+        isValidStringArray(data, 'tags', 20) &&
+        data.published is bool &&
+        isValidOptionalString(data, 'published_at', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidCareer(data) {
+      return data.keys().hasAll(['position', 'slug', 'type', 'published', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['position', 'slug', 'department', 'location', 'type', 'experience', 'salary', 'description', 'requirements', 'published', 'createdAt', 'updatedAt']) &&
+        data.position is string && data.position.size() >= 1 && data.position.size() <= 150 &&
+        isValidSlug(data.slug) &&
+        isValidOptionalString(data, 'department', 100) &&
+        isValidOptionalString(data, 'location', 120) &&
+        data.type in ['Full-time', 'Part-time', 'Contract', 'Internship'] &&
+        isValidOptionalString(data, 'experience', 100) &&
+        isValidOptionalString(data, 'salary', 100) &&
+        isValidOptionalString(data, 'description', 5000) &&
+        isValidStringArray(data, 'requirements', 40) &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll(['question', 'answer', 'published', 'sort_order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['question', 'answer', 'category', 'sort_order', 'published', 'createdAt', 'updatedAt']) &&
+        data.question is string && data.question.size() >= 1 && data.question.size() <= 300 &&
+        data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 2000 &&
+        isValidOptionalString(data, 'category', 80) &&
+        data.sort_order is int && data.sort_order >= 0 && data.sort_order <= 10000 &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'message', 'handled', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'phone', 'subject', 'message', 'handled', 'createdAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidEmail(data.email) &&
+        isValidOptionalString(data, 'phone', 40) &&
+        isValidOptionalString(data, 'subject', 200) &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 4000 &&
+        data.handled is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidQuoteRequest(data) {
+      return data.keys().hasAll(['name', 'email', 'project_type', 'project_description', 'preferred_contact', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'phone', 'company', 'project_type', 'budget_range', 'project_location', 'project_description', 'preferred_contact', 'timeline', 'status', 'createdAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidEmail(data.email) &&
+        isValidOptionalString(data, 'phone', 40) &&
+        isValidOptionalString(data, 'company', 150) &&
+        data.project_type is string && data.project_type.size() >= 1 && data.project_type.size() <= 100 &&
+        isValidOptionalString(data, 'budget_range', 80) &&
+        isValidOptionalString(data, 'project_location', 160) &&
+        data.project_description is string && data.project_description.size() >= 1 && data.project_description.size() <= 4000 &&
+        data.preferred_contact in ['email', 'phone', 'whatsapp'] &&
+        isValidOptionalString(data, 'timeline', 80) &&
+        data.status in ['new', 'contacted', 'quoted', 'awarded', 'declined'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidJobApplication(data) {
+      return data.keys().hasAll(['position', 'name', 'email', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['career_id', 'position', 'name', 'email', 'phone', 'cover_letter', 'resume_url', 'status', 'createdAt']) &&
+        isValidOptionalString(data, 'career_id', 128) &&
+        data.position is string && data.position.size() >= 1 && data.position.size() <= 150 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidEmail(data.email) &&
+        isValidOptionalString(data, 'phone', 40) &&
+        isValidOptionalString(data, 'cover_letter', 5000) &&
+        isValidOptionalUrl(data, 'resume_url') &&
+        data.status in ['new', 'reviewing', 'shortlisted', 'rejected'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNewsletterSubscriber(data) {
+      return data.keys().hasAll(['email', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'createdAt']) &&
+        isValidEmail(data.email) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'full_name', 'role', 'active', 'invitedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'full_name', 'role', 'active', 'invitedByUid', 'createdAt', 'updatedAt']) &&
+        isValidEmail(data.email) &&
+        data.full_name is string && data.full_name.size() >= 1 && data.full_name.size() <= 120 &&
+        data.role in ['admin', 'editor', 'viewer'] &&
+        data.active is bool &&
+        data.invitedByUid is string && data.invitedByUid.size() >= 1 && data.invitedByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['user_email', 'user_uid', 'action', 'entity_type', 'createdAt']) &&
+        data.keys().hasOnly(['user_email', 'user_uid', 'action', 'entity_type', 'entity_title', 'createdAt']) &&
+        isValidEmail(data.user_email) &&
+        data.user_uid == request.auth.uid &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+        data.entity_type is string && data.entity_type.size() >= 1 && data.entity_type.size() <= 60 &&
+        isValidOptionalString(data, 'entity_title', 200) &&
+        data.createdAt == request.time;
+    }
+
+    // ------------------------------------------------------------------
+    // Site Settings & Homepage Sections
+    // ------------------------------------------------------------------
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'main';
+      allow list: if false;
+      allow create: if isValidId(settingId) && settingId == 'main' && isAdmin() && isValidSiteSettings(incoming());
+      allow update: if isValidId(settingId) && settingId == 'main' && isAdmin() && isValidSiteSettings(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'company_name', 'tagline', 'phone', 'whatsapp', 'email',
+          'address', 'address_short', 'hours', 'office_lat', 'office_lng',
+          'linkedin_url', 'twitter_url', 'facebook_url', 'instagram_url',
+          'stats',
+          'about_eyebrow', 'about_title', 'about_paragraphs', 'about_mission', 'about_vision',
+          'services_process',
+          'home_cta_title', 'home_cta_subtitle', 'home_cta_image',
+          'home_cta_primary_label', 'home_cta_primary_link',
+          'home_cta_secondary_label', 'home_cta_secondary_link',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /home_sections/{sectionId} {
+      allow get: if isValidId(sectionId);
+      allow list: if true;
+      allow create: if isValidId(sectionId) && isEditor() && isValidHomeSection(incoming());
+      allow update: if isValidId(sectionId) && isEditor() && isValidHomeSection(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['eyebrow', 'title', 'subtitle', 'icon', 'link', 'link_label', 'images', 'sort_order', 'updatedAt']);
+      allow delete: if isValidId(sectionId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Public Content Collections (published-only for public; staff read all)
+    // ------------------------------------------------------------------
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isValidId(categoryId) && isEditor() && isValidCategory(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(categoryId) && isEditor() && isValidCategory(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'type', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isEditor();
+    }
+
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(memberId) && isEditor() && isValidTeamMember(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(memberId) && isEditor() && isValidTeamMember(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'bio', 'photo_url', 'linkedin_url', 'email', 'phone', 'sort_order', 'published', 'updatedAt']);
+      allow delete: if isValidId(memberId) && isEditor();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(serviceId) && isEditor() && isValidService(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(serviceId) && isEditor() && isValidService(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'slug', 'icon', 'short_description', 'description', 'features', 'benefits', 'image_url', 'gallery_urls', 'sort_order', 'published', 'updatedAt']);
+      allow delete: if isValidId(serviceId) && isEditor();
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(projectId) && isEditor() && isValidProject(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(projectId) && isEditor() && isValidProject(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'category_id', 'category_name', 'category_slug',
+          'client', 'location', 'budget', 'start_date', 'completion_date',
+          'status', 'progress', 'description', 'technologies', 'cover_image',
+          'featured', 'sort_order', 'published', 'updatedAt'
+        ]);
+      allow delete: if isValidId(projectId) && isEditor();
+
+      // Master Gate subcollections
+      match /images/{imageId} {
+        function parentPublished() {
+          return exists(/databases/$(database)/documents/projects/$(projectId)) &&
+            get(/databases/$(database)/documents/projects/$(projectId)).data.published == true;
+        }
+        allow get: if isValidId(projectId) && isValidId(imageId) && (parentPublished() || isStaff());
+        allow list: if isValidId(projectId) && (parentPublished() || isStaff());
+        allow create: if isValidId(projectId) && isValidId(imageId) && isEditor() &&
+          exists(/databases/$(database)/documents/projects/$(projectId)) &&
+          isValidProjectImage(incoming(), projectId) && incoming().createdAt == request.time;
+        allow update: if isValidId(projectId) && isValidId(imageId) && isEditor() &&
+          isValidProjectImage(incoming(), projectId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().project_id == existing().project_id &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['url', 'caption', 'is_before', 'is_after', 'sort_order']);
+        allow delete: if isValidId(projectId) && isValidId(imageId) && isEditor();
+      }
+
+      match /milestones/{milestoneId} {
+        function parentPublished() {
+          return exists(/databases/$(database)/documents/projects/$(projectId)) &&
+            get(/databases/$(database)/documents/projects/$(projectId)).data.published == true;
+        }
+        allow get: if isValidId(projectId) && isValidId(milestoneId) && (parentPublished() || isStaff());
+        allow list: if isValidId(projectId) && (parentPublished() || isStaff());
+        allow create: if isValidId(projectId) && isValidId(milestoneId) && isEditor() &&
+          exists(/databases/$(database)/documents/projects/$(projectId)) &&
+          isValidProjectMilestone(incoming(), projectId) && incoming().createdAt == request.time;
+        allow update: if isValidId(projectId) && isValidId(milestoneId) && isEditor() &&
+          isValidProjectMilestone(incoming(), projectId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().project_id == existing().project_id &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'target_date', 'completed', 'completed_date', 'sort_order']);
+        allow delete: if isValidId(projectId) && isValidId(milestoneId) && isEditor();
+      }
+    }
+
+    match /agents/{agentId} {
+      allow get: if isValidId(agentId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(agentId) && isEditor() && isValidAgent(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(agentId) && isEditor() && isValidAgent(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'title', 'photo_url', 'phone', 'email', 'whatsapp', 'bio', 'sort_order', 'published', 'updatedAt']);
+      allow delete: if isValidId(agentId) && isEditor();
+    }
+
+    match /properties/{propertyId} {
+      allow get: if isValidId(propertyId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(propertyId) && isEditor() && isValidProperty(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(propertyId) && isEditor() && isValidProperty(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'type', 'status', 'price', 'location', 'latitude', 'longitude',
+          'bedrooms', 'bathrooms', 'area_sqm', 'garages', 'plot_size',
+          'description', 'features', 'cover_image', 'agent_id',
+          'featured', 'sort_order', 'published', 'updatedAt'
+        ]);
+      allow delete: if isValidId(propertyId) && isEditor();
+
+      match /images/{imageId} {
+        function parentPublished() {
+          return exists(/databases/$(database)/documents/properties/$(propertyId)) &&
+            get(/databases/$(database)/documents/properties/$(propertyId)).data.published == true;
+        }
+        allow get: if isValidId(propertyId) && isValidId(imageId) && (parentPublished() || isStaff());
+        allow list: if isValidId(propertyId) && (parentPublished() || isStaff());
+        allow create: if isValidId(propertyId) && isValidId(imageId) && isEditor() &&
+          exists(/databases/$(database)/documents/properties/$(propertyId)) &&
+          isValidPropertyImage(incoming(), propertyId) && incoming().createdAt == request.time;
+        allow update: if isValidId(propertyId) && isValidId(imageId) && isEditor() &&
+          isValidPropertyImage(incoming(), propertyId) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().property_id == existing().property_id &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['url', 'caption', 'sort_order']);
+        allow delete: if isValidId(propertyId) && isValidId(imageId) && isEditor();
+      }
+    }
+
+    match /gallery_items/{itemId} {
+      allow get: if isValidId(itemId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(itemId) && isEditor() && isValidGalleryItem(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(itemId) && isEditor() && isValidGalleryItem(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'image_url', 'category', 'category_id', 'sort_order', 'published', 'updatedAt']);
+      allow delete: if isValidId(itemId) && isEditor();
+    }
+
+    match /testimonials/{testimonialId} {
+      allow get: if isValidId(testimonialId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(testimonialId) && isEditor() && isValidTestimonial(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(testimonialId) && isEditor() && isValidTestimonial(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['client_name', 'company', 'role', 'photo_url', 'rating', 'testimonial', 'sort_order', 'published', 'updatedAt']);
+      allow delete: if isValidId(testimonialId) && isEditor();
+    }
+
+    match /blog_posts/{postId} {
+      allow get: if isValidId(postId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(postId) && isEditor() && isValidBlogPost(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(postId) && isEditor() && isValidBlogPost(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'slug', 'excerpt', 'content', 'cover_image', 'author', 'category_id', 'category_name', 'tags', 'published', 'published_at', 'updatedAt']);
+      allow delete: if isValidId(postId) && isEditor();
+    }
+
+    match /careers/{careerId} {
+      allow get: if isValidId(careerId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(careerId) && isEditor() && isValidCareer(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(careerId) && isEditor() && isValidCareer(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['position', 'slug', 'department', 'location', 'type', 'experience', 'salary', 'description', 'requirements', 'published', 'updatedAt']);
+      allow delete: if isValidId(careerId) && isEditor();
+    }
+
+    match /faq_entries/{faqId} {
+      allow get: if isValidId(faqId) && (existing().published == true || isStaff());
+      allow list: if resource.data.published == true || isStaff();
+      allow create: if isValidId(faqId) && isEditor() && isValidFaq(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(faqId) && isEditor() && isValidFaq(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['question', 'answer', 'category', 'sort_order', 'published', 'updatedAt']);
+      allow delete: if isValidId(faqId) && isEditor();
+    }
+
+    // ------------------------------------------------------------------
+    // Inbound Forms (Public Create ONLY; Admin-Only Read/Update/Delete — PII Isolated)
+    // ------------------------------------------------------------------
+    match /contact_messages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) && isValidContactMessage(incoming()) &&
+        incoming().handled == false &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(messageId) && isAdmin() && isValidContactMessage(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['handled']);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    match /quote_requests/{quoteId} {
+      allow get: if isValidId(quoteId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(quoteId) && isValidQuoteRequest(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(quoteId) && isAdmin() && isValidQuoteRequest(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(quoteId) && isAdmin();
+    }
+
+    match /job_applications/{applicationId} {
+      allow get: if isValidId(applicationId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(applicationId) && isValidJobApplication(incoming()) &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(applicationId) && isAdmin() && isValidJobApplication(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(applicationId) && isAdmin();
+    }
+
+    match /newsletter_subscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(subscriberId) && isValidNewsletterSubscriber(incoming()) &&
+        subscriberId == emailToId(incoming().email) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(subscriberId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // RBAC Allowlist (strict self-get only; admin-only management)
+    // ------------------------------------------------------------------
+    match /admin_users/{emailId} {
+      allow get: if isValidId(emailId) && (
+        isAdmin() ||
+        (isVerified() && emailId == emailToId(request.auth.token.email))
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(emailId) && isAdmin() && isValidAdminUser(incoming()) &&
+        emailId == emailToId(incoming().email) &&
+        incoming().invitedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(emailId) && isAdmin() && isValidAdminUser(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().invitedByUid == existing().invitedByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['full_name', 'role', 'active', 'updatedAt']);
+      allow delete: if isValidId(emailId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Append-Only Audit Log (admin/editor create own entry; admin read)
+    // ------------------------------------------------------------------
+    match /activity_log/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isEditor() && isValidActivityLog(incoming()) &&
+        incoming().user_email.lower() == request.auth.token.email.lower();
+      allow update, delete: if false;
+    }
+  }
+}
