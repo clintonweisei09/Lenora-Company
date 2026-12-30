@@ -3,7 +3,7 @@ services:
     name: lenora-company
     runtime: static
     buildCommand: npm install && npm run build
-    staticPublishPath: ./dist
+    staticPublishPath: dist
     pullRequestPreviewsEnabled: false
     envVars:
       - key: VITE_GOOGLE_MAPS_API_KEY
